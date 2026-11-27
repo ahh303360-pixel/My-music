@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080509">
+<title>BLACK NEON — Music Player</title>
+<style>
+:root{
+  --bg:#080509;
+  --panel:rgba(18,9,17,.78);
+  --panel2:rgba(28,10,23,.72);
+  --line:rgba(255,55,132,.28);
+  --pink:#ff287e;
+  --pink2:#ff75b1;
+  --violet:#a855f7;
+  --muted:#a58d9b;
+  --text:#fff4fa;
+  --glow:0 0 22px rgba(255,30,119,.32);
+  --bass-energy:0;
+  --mid-energy:0;
+  --high-energy:0;
+  --beat-scale:1;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  min-height:100vh;
+  background:
+    radial-gradient(ellipse at 78% 12%, rgba(54,16,32,calc(.85 + var(--bass-energy) * .5)) 0, transparent 38%),
+    radial-gradient(ellipse at 10% 85%, rgba(68,14,56,calc(.75 + var(--mid-energy) * .55)) 0, transparent 42%),
+    radial-gradient(circle at 50% 45%, rgba(255,40,126,calc(var(--bass-energy) * .16)) 0, transparent 58%),
+    #080509;
+  color:var(--text);
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;
+  overflow-x:hidden;
+  transition:background .25s ease-out;
+}
+body:before{
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  opacity:calc(.45 + var(--bass-energy) * .35);
+  background:
+    linear-gradient(115deg,transparent 30%,rgba(255,24,112,.09),rgba(168,85,247,.06),transparent 70%),
+    radial-gradient(circle at 50% 50%,transparent 0 42%,#000 100%);
+  z-index:-1;
+  transition:opacity .2s ease-out;
+}
+
+/* Canvas-сцена для живых неоновых эффектов (бабочки, звёзды, лепестки, вспышки, волны) */
+#neonStage{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  z-index:0;
+}
+#particles{
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  overflow:hidden;
+  z-index:0;
+}
+.particle{
+  position:absolute;
+  width:3px;
+  height:3px;
+  border-radius:50%;
+  background:#ff4d9b;
+  box-shadow:0 0 10px 3px #ff287e;
+  animation:float linear infinite;
+  opacity:.7;
+  will-change:transform,opacity;
+}
+@keyframes float{
+  from{transform:translateY(105vh) translateX(0) scale(.5)}
+  to{transform:translateY(-10vh) translateX(70px) scale(1.5);opacity:0}
+}
+
+.app{
+  position:relative;
+  z-index:1;
+  max-width:1450px;
+  margin:auto;
+  padding:22px;
+  display:grid;
+  grid-template-columns:90px minmax(300px,1.05fr) minmax(330px,.95fr);
+  gap:22px;
+  min-height:100vh;
+}
+.sidebar,.panel,.stat,.queue{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:24px;
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  box-shadow:inset 0 0 24px rgba(255,34,120,.04),0 15px 50px #0008;
+  transition:border-color .35s ease,box-shadow .35s ease,transform .35s ease;
+}
+.panel:hover,.queue:hover{
+  border-color:rgba(255,80,155,.42);
+}
+
+.sidebar{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:18px 8px;
+  gap:12px;
+  height:max-content;
+  position:sticky;
+  top:20px;
+}
+.logo{
+  width:48px;
+  height:48px;
+  border-radius:16px;
+  background:linear-gradient(145deg,#ff4b98,#7a123f);
+  display:grid;
+  place-items:center;
+  font-size:23px;
+  box-shadow:var(--glow);
+  margin-bottom:12px;
+  transition:transform .3s ease,box-shadow .3s ease;
+}
+.playing .logo{
+  box-shadow:0 0 calc(20px + var(--bass-energy) * 24px) rgba(255,40,126,.7);
+}
+.nav{
+  width:66px;
+  min-height:67px;
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  border-radius:17px;
+  cursor:pointer;
+  display:grid;
+  place-items:center;
+  gap:4px;
+  font-size:11px;
+  transition:all .28s cubic-bezier(.22,1,.36,1);
+}
+.nav .ico{font-size:23px}
+.nav:hover,.nav.active{
+  color:white;
+  background:linear-gradient(135deg,#ff287e55,#5a153a55);
+  box-shadow:var(--glow);
+  transform:translateY(-2px);
+}
+
+main{min-width:0;display:flex;flex-direction:column;gap:16px}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:4px 5px 4px}
+.brand{font-weight:850;letter-spacing:2px;font-size:13px}
+.brand span{color:var(--pink);text-shadow:0 0 12px rgba(255,40,126,.6)}
+.top-actions{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px}
+
+/* Анимированный декоративный неоновый баннер */
+.neon-banner{
+  position:relative;
+  overflow:hidden;
+  border-radius:16px;
+  border:1px solid rgba(255,65,145,.34);
+  background:linear-gradient(90deg,rgba(255,40,126,.12),rgba(138,43,226,.14),rgba(255,40,126,.12));
+  padding:8px 14px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  box-shadow:inset 0 0 18px rgba(255,40,126,.08);
+}
+.neon-banner::before{
+  content:"";
+  position:absolute;
+  top:0;bottom:0;
+  width:38%;
+  left:-40%;
+  background:linear-gradient(90deg,transparent,rgba(255,117,177,.28),rgba(192,132,252,.22),transparent);
+  transform:skewX(-24deg);
+  animation:bannerSweep 5.5s ease-in-out infinite;
+  pointer-events:none;
+}
+@keyframes bannerSweep{
+  0%{left:-45%}
+  55%,100%{left:125%}
+}
+.banner-badge{
+  flex:none;
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:1.2px;
+  padding:3px 8px;
+  border-radius:999px;
+  color:#fff;
+  background:linear-gradient(135deg,#ff287e,#8b2fc9);
+  box-shadow:0 0 12px rgba(255,40,126,.55);
+}
+.banner-marquee{
+  flex:1;
+  overflow:hidden;
+  white-space:nowrap;
+  font-size:12px;
+  color:#f5cfe2;
+}
+.banner-track{
+  display:inline-block;
+  padding-left:100%;
+  animation:marqueeFlow 22s linear infinite;
+}
+@keyframes marqueeFlow{
+  0%{transform:translateX(0)}
+  100%{transform:translateX(-100%)}
+}
+
+.iconbtn{
+  border:1px solid var(--line);
+  background:#160b14;
+  color:white;
+  width:42px;
+  height:42px;
+  border-radius:50%;
+  cursor:pointer;
+  font-size:18px;
+  transition:all .24s cubic-bezier(.22,1,.36,1);
+}
+.iconbtn:hover{
+  border-color:var(--pink);
+  box-shadow:var(--glow);
+  transform:scale(1.07);
+}
+.iconbtn.fx-off{
+  opacity:.52;
+  border-color:rgba(165,141,155,.28);
+}
+
+/* Эффектная неоновая обложка с живой реакцией на басы и сменой треков */
+.cover-wrap{
+  position:relative;
+  overflow:hidden;
+  border-radius:24px;
+  border:1.5px solid rgba(255,68,148,.48);
+  height:clamp(230px,31vw,390px);
+  background:radial-gradient(circle at 50% 40%,#55152f,#130812 70%);
+  box-shadow:
+    0 0 calc(20px + var(--bass-energy) * 34px) rgba(255,30,119,calc(.3 + var(--bass-energy) * .45)),
+    0 0 calc(36px + var(--mid-energy) * 38px) rgba(168,85,247,calc(.14 + var(--mid-energy) * .3)),
+    inset 0 0 24px rgba(255,40,126,.22);
+  transform:scale(var(--beat-scale));
+  transition:transform .09s ease-out,box-shadow .12s ease-out,border-color .25s ease;
+  will-change:transform;
+}
+.cover-wrap::before{
+  content:"";
+  position:absolute;
+  inset:-2px;
+  border-radius:25px;
+  padding:2px;
+  background:conic-gradient(from 0deg,#ff287e,#a855f7,#ff75b1,#6d28d9,#ff287e);
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+  opacity:.72;
+  animation:coverBorderSpin 8s linear infinite;
+  pointer-events:none;
+  z-index:3;
+}
+@keyframes coverBorderSpin{
+  to{filter:hue-rotate(35deg)}
+}
+.cover-wrap:after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255,40,126,calc(var(--bass-energy) * .22)), transparent 65%),
+    linear-gradient(0deg,#080509e6 0%,rgba(8,5,9,.45) 45%,transparent 72%);
+  pointer-events:none;
+  z-index:1;
+}
+.cover{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+  transition:transform .55s cubic-bezier(.22,1,.36,1),filter .45s ease,opacity .35s ease;
+}
+.playing .cover{
+  filter:saturate(calc(1.1 + var(--bass-energy) * .35)) brightness(calc(1.02 + var(--bass-energy) * .16));
+}
+.cover-wrap.switching .cover{
+  opacity:.18;
+  transform:scale(1.1) rotate(-1.5deg);
+  filter:blur(8px) saturate(1.6);
+}
+.cover-wrap.switching{
+  box-shadow:0 0 46px rgba(255,75,165,.75),0 0 70px rgba(168,85,247,.55);
+}
+
+.cover-tag{
+  position:absolute;
+  z-index:2;
+  top:16px;
+  left:16px;
+  padding:8px 13px;
+  border-radius:30px;
+  background:#100811c4;
+  border:1px solid #ff4d9b77;
+  font-size:12px;
+  backdrop-filter:blur(8px);
+}
+.cover-tag:before{
+  content:"";
+  display:inline-block;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--pink);
+  margin-right:8px;
+  box-shadow:0 0 10px var(--pink);
+}
+.playing .cover-tag:before{
+  animation:dotPulse .9s ease-in-out infinite alternate;
+}
+@keyframes dotPulse{
+  from{transform:scale(.85);opacity:.7}
+  to{transform:scale(1.35);opacity:1}
+}
+
+/* Реальный эквалайзер + плавный резервный режим */
+.wave{
+  position:absolute;
+  z-index:2;
+  bottom:14px;
+  left:18px;
+  right:18px;
+  height:48px;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  gap:4px;
+  pointer-events:none;
+}
+.wave i{
+  display:block;
+  width:4px;
+  height:var(--h,18px);
+  border-radius:8px;
+  background:linear-gradient(180deg,#ffd1e6,#ff5ca8 50%,#a855f7 100%);
+  box-shadow:0 0 10px rgba(255,40,126,.7);
+  transform-origin:bottom center;
+  transform:scaleY(.22);
+  opacity:.88;
+  transition:transform .07s ease-out;
+  will-change:transform;
+}
+.playing .wave.fallback i{
+  animation:wave .65s ease-in-out infinite alternate;
+  animation-delay:var(--d);
+}
+@keyframes wave{
+  from{transform:scaleY(.24)}
+  to{transform:scaleY(1.15)}
+}
+
+.trackline{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  transition:opacity .3s ease,transform .3s ease;
+}
+.trackline.switching{
+  opacity:.35;
+  transform:translateY(5px);
+}
+.track-title{
+  font-size:clamp(20px,2.4vw,27px);
+  font-weight:800;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  text-shadow:0 0 16px rgba(255,40,126,.22);
+}
+.artist{color:var(--muted);margin-top:4px}
+.track-actions{display:flex;gap:9px}
+
+.seekrow{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px}
+.seek{flex:1;accent-color:var(--pink);cursor:pointer;height:5px}
+
+.controls{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(12px,3vw,34px);
+  padding:4px 0 10px;
+}
+.control{
+  border:0;
+  background:transparent;
+  color:white;
+  font-size:23px;
+  cursor:pointer;
+  width:42px;
+  height:42px;
+  border-radius:50%;
+  transition:all .22s cubic-bezier(.22,1,.36,1);
+}
+.control:hover{color:var(--pink2);transform:scale(1.12)}
+.play{
+  width:68px;
+  height:68px;
+  border:1px solid #ff5ba1;
+  background:radial-gradient(circle at 30% 20%,#ff4a96,#8d1248);
+  font-size:25px;
+  box-shadow:0 0 27px #ff287e70;
+}
+.play:hover{color:white;box-shadow:0 0 38px #ff287e}
+.playing .play{
+  box-shadow:0 0 calc(24px + var(--bass-energy) * 26px) rgba(255,40,126,.92);
+}
+
+.lower{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.stat{padding:16px;min-height:94px}
+.stat-head{color:var(--muted);font-size:12px;display:flex;justify-content:space-between}
+.stat strong{display:block;font-size:16px;margin-top:8px}
+.stat small{color:var(--muted)}
+
+.right{display:flex;flex-direction:column;gap:16px;min-width:0}
+.lyrics{padding:22px;min-height:300px;position:relative;overflow:hidden}
+.panel-title{display:flex;align-items:center;justify-content:space-between;font-weight:750;margin-bottom:18px}
+.live{
+  font-size:10px;
+  letter-spacing:1px;
+  color:#ff7fb5;
+  border:1px solid #ff287e66;
+  border-radius:20px;
+  padding:5px 9px;
+}
+.lyrics-lines{
+  font-size:clamp(18px,2vw,24px);
+  line-height:1.85;
+  font-weight:750;
+  color:#9e7e8e;
+  transition:opacity .3s ease,transform .3s ease;
+}
+.lyrics-lines .active-line{
+  color:#fff0f7;
+  text-shadow:0 0 18px #ff287e;
+  animation:lyricGlow 1.8s infinite alternate;
+}
+@keyframes lyricGlow{
+  to{text-shadow:0 0 28px #ff287e,0 0 42px #a855f7;color:#ffc4dd}
+}
+.lyrics-note{color:var(--muted);font-size:12px;margin-top:12px}
+
+/* Улучшенный внешний вид очереди песен */
+.queue{padding:18px;min-height:180px}
+.queue-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}
+.queue-head h3{margin:0;font-size:16px;letter-spacing:.3px}
+.queue-head span{
+  font-size:11px;
+  color:#ff8ec0;
+  background:rgba(255,40,126,.12);
+  border:1px solid rgba(255,40,126,.28);
+  padding:3px 9px;
+  border-radius:999px;
+}
+.queue-list{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  max-height:270px;
+  overflow:auto;
+  padding-right:3px;
+}
+.queue-list::-webkit-scrollbar{width:5px}
+.queue-list::-webkit-scrollbar-thumb{background:rgba(255,40,126,.35);border-radius:99px}
+.queue-item{
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:11px;
+  padding:9px 10px;
+  border-radius:15px;
+  background:linear-gradient(135deg,rgba(255,255,255,.035),rgba(255,40,126,.03));
+  border:1px solid rgba(255,255,255,.04);
+  cursor:pointer;
+  min-width:0;
+  transition:all .24s cubic-bezier(.22,1,.36,1);
+}
+.queue-item:hover{
+  transform:translateX(4px);
+  border-color:rgba(255,80,155,.38);
+  background:linear-gradient(135deg,rgba(255,40,126,.12),rgba(138,43,226,.09));
+}
+.queue-item.active{
+  border-color:rgba(255,64,145,.75);
+  background:linear-gradient(135deg,rgba(255,40,126,.22),rgba(126,34,206,.16));
+  box-shadow:0 0 18px rgba(255,40,126,.22),inset 0 0 12px rgba(255,40,126,.12);
+}
+.q-num{
+  width:20px;
+  text-align:center;
+  font-size:11px;
+  font-weight:700;
+  color:var(--muted);
+  flex:none;
+}
+.queue-item.active .q-num{color:#ff8ec0}
+.q-cover{
+  width:46px;
+  height:46px;
+  border-radius:11px;
+  object-fit:cover;
+  background:#351124;
+  border:1px solid rgba(255,80,155,.28);
+  flex:none;
+  transition:transform .25s ease,box-shadow .25s ease;
+}
+.queue-item.active .q-cover{
+  border-color:#ff5ca8;
+  box-shadow:0 0 12px rgba(255,40,126,.55);
+}
+.q-meta{min-width:0;flex:1}
+.q-title{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.queue-item.active .q-title{color:#fff}
+.q-artist{font-size:11px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-play{
+  color:var(--pink);
+  font-size:14px;
+  width:28px;
+  height:28px;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  background:rgba(255,40,126,.12);
+  flex:none;
+}
+
+.volume{display:flex;align-items:center;gap:12px;padding:13px 16px}
+.volume input{flex:1;accent-color:var(--pink)}
+.volume-label{font-size:12px;color:var(--muted);min-width:36px;text-align:right}
+
+/* Карточка исполнителя с фото и описанием */
+.artist-card{
+  display:flex;
+  gap:12px;
+  align-items:flex-start;
+  transition:opacity .3s ease;
+}
+.artist-photo{
+  width:64px;
+  height:64px;
+  border-radius:16px;
+  object-fit:cover;
+  flex:none;
+  border:1px solid rgba(255,75,155,.5);
+  box-shadow:0 0 16px rgba(255,40,126,.32);
+  background:#230b19;
+  display:none;
+}
+.artist-photo.visible{
+  display:block;
+  animation:fadeInSoft .45s ease;
+}
+@keyframes fadeInSoft{
+  from{opacity:0;transform:scale(.92)}
+  to{opacity:1;transform:scale(1)}
+}
+.artist-info{
+  font-size:12px;
+  line-height:1.6;
+  color:#c5aebb;
+  max-height:115px;
+  overflow:auto;
+  flex:1;
+}
+.artist-info a{color:var(--pink2)}
+
+.add-area{
+  padding:18px;
+  border:1px dashed #ff4b9866;
+  border-radius:20px;
+  text-align:center;
+  background:linear-gradient(180deg,rgba(255,40,126,.06),rgba(138,43,226,.04));
+  transition:border-color .3s ease,background .3s ease;
+}
+.add-area:hover{
+  border-color:rgba(255,95,165,.75);
+}
+.add-area p{color:var(--muted);font-size:12px;margin:7px 0 13px}
+.add-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  background:linear-gradient(135deg,#ff287e,#9b164f);
+  border:0;
+  color:white;
+  border-radius:14px;
+  padding:12px 18px;
+  font-weight:750;
+  cursor:pointer;
+  box-shadow:var(--glow);
+  transition:all .25s ease;
+}
+.add-btn:hover{filter:brightness(1.15);transform:translateY(-1px)}
+input[type=file]{display:none}
+
+.empty{color:var(--muted);font-size:13px;text-align:center;padding:22px 8px}
+.toast{
+  position:fixed;
+  bottom:22px;
+  left:50%;
+  transform:translate(-50%,20px);
+  opacity:0;
+  background:#210d1b;
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:12px 18px;
+  z-index:10;
+  transition:.3s;
+  font-size:13px;
+  box-shadow:0 10px 30px rgba(0,0,0,.6),0 0 18px rgba(255,40,126,.25);
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media(max-width:980px){
+  .app{grid-template-columns:70px 1fr}
+  .right{grid-column:2;display:grid;grid-template-columns:1fr 1fr}
+  .lyrics{grid-column:1/-1}
+  .sidebar{grid-row:1 / span 2}
+  .queue{min-height:150px}
+}
+@media(max-width:650px){
+  .app{display:flex;flex-direction:column;padding:13px;gap:13px}
+  .sidebar{position:static;order:0;flex-direction:row;justify-content:space-around;width:100%;padding:8px;gap:2px}
+  .logo{width:38px;height:38px;margin:0;font-size:18px}
+  .nav{width:auto;min-width:48px;min-height:48px;font-size:9px}
+  .nav .ico{font-size:19px}
+  .topbar{order:0}
+  .right{display:flex}
+  .cover-wrap{height:250px}
+  .lyrics{min-height:240px}
+  .lower{grid-template-columns:1fr 1fr}
+  .trackline{align-items:flex-start}
+  .track-actions .iconbtn{width:36px;height:36px}
+}
+
+/* BLACK NEON LANDSCAPE UPDATE */
+html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
+body{overflow:hidden}
+.app{height:100dvh;min-height:0;max-width:none;padding:clamp(8px,1.2vw,18px);gap:clamp(8px,1vw,15px);grid-template-columns:clamp(58px,5vw,76px) minmax(0,1.03fr) minmax(0,.97fr);overflow:hidden}
+.sidebar{height:100%;min-height:0;position:relative;top:auto;padding:10px 5px;gap:5px;border-radius:19px}
+.logo{width:39px;height:39px;margin:0 0 5px}
+.nav{width:100%;min-height:54px;font-size:10px;border-radius:13px}
+.nav .ico{font-size:19px}
+main{min-height:0;height:100%;gap:clamp(6px,.8vh,11px);overflow:hidden}
+.topbar{min-height:30px;padding:0 3px}
+.neon-banner{padding:5px 10px;min-height:29px}
+#player{min-height:0!important;height:auto;flex:1;padding:clamp(8px,1vw,14px)!important;gap:clamp(5px,.8vh,11px)!important;overflow:hidden}
+.cover-wrap{height:auto;min-height:0;flex:1;width:100%;max-height:42vh}
+.track-title{font-size:clamp(15px,1.7vw,23px)}
+.artist{font-size:11px;margin-top:2px}
+.iconbtn{width:35px;height:35px;font-size:15px}
+.seekrow{gap:8px;font-size:10px}
+.controls{gap:clamp(8px,1.8vw,22px);padding:0 0 2px}
+.control{width:34px;height:34px;font-size:19px}
+.play{width:49px;height:49px;font-size:21px}
+.lower{gap:8px}
+.stat{padding:9px 11px;min-height:58px;border-radius:15px}
+.stat-head{font-size:9px}.stat strong{font-size:13px;margin-top:4px}.stat small{font-size:9px}
+.add-area{display:none}
+.right{min-height:0;height:100%;gap:clamp(7px,.8vh,11px);overflow:hidden}
+.lyrics{padding:clamp(10px,1.2vw,17px);min-height:0;flex:1;display:flex;flex-direction:column}
+.panel-title{font-size:12px;margin-bottom:8px}
+.lyrics-lines{font-size:clamp(15px,1.55vw,22px);line-height:1.55;overflow:hidden;min-height:0}
+.lyrics-note{font-size:10px;margin-top:auto;padding-top:6px}
+.queue{padding:11px;min-height:0;flex:1;overflow:hidden;display:flex;flex-direction:column}
+.queue-list{max-height:none;min-height:0;overflow:auto}
+.q-cover{width:34px;height:34px}.queue-item{padding:6px 8px;gap:8px}.q-title{font-size:11px}.q-artist{font-size:9px}
+.volume{padding:8px 11px;min-height:36px}
+.right>.panel:last-child{padding:10px!important;min-height:65px;max-height:90px;overflow:hidden}
+.artist-photo{width:42px;height:42px}
+.artist-info{font-size:10px;max-height:48px}
+.page-view{display:none;min-height:0;flex:1;overflow:auto;padding:clamp(12px,1.5vw,22px);border:1px solid var(--line);border-radius:22px;background:var(--panel);backdrop-filter:blur(20px);box-shadow:0 15px 50px #0008}
+.page-view.active{display:flex;flex-direction:column;gap:14px}
+.page-view h1{font-size:clamp(19px,2vw,28px);margin:0}.page-sub{color:var(--muted);font-size:12px}
+.page-toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.page-search{flex:1;min-width:170px;background:#100811;border:1px solid var(--line);border-radius:12px;color:white;padding:10px 12px;outline:none}
+.page-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:9px;overflow:auto}
+.page-track{display:flex;align-items:center;gap:10px;padding:9px;background:#ffffff08;border:1px solid #ffffff12;border-radius:14px;cursor:pointer;min-width:0}
+.page-track:hover{border-color:var(--pink);background:#ff287e16}.page-track img{width:42px;height:42px;border-radius:9px;object-fit:cover}.page-track .meta{min-width:0;flex:1}.page-track b,.page-track small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.page-track b{font-size:12px}.page-track small{color:var(--muted);font-size:10px;margin-top:4px}
+.page-action{background:linear-gradient(135deg,#ff287e,#8d1248);border:0;border-radius:11px;color:white;padding:9px 13px;font-weight:700;cursor:pointer}
+.page-empty{color:var(--muted);padding:25px;text-align:center;border:1px dashed var(--line);border-radius:14px}
+body.page-mode .app{grid-template-columns:clamp(58px,5vw,76px) minmax(0,1fr)}
+body.page-mode main{grid-column:2}
+body.page-mode main>#player,body.page-mode main>.neon-banner,body.page-mode main>.add-area{display:none!important}
+body.page-mode .right{display:none!important}
+body.page-mode .page-view.active{display:flex}
+.nav-search,.nav-settings{font-size:9px}
+@media (max-height:620px) and (orientation:landscape){
+ .app{padding:7px;gap:7px}.sidebar{padding:6px 4px;gap:2px}.nav{min-height:43px}.logo{width:32px;height:32px}.cover-wrap{max-height:35vh}.lyrics-lines{line-height:1.4}.right>.panel:last-child{display:none}.lower .stat{min-height:48px;padding:6px 9px}
+}
+@media (orientation:portrait){html,body{overflow:auto}.app{height:auto;min-height:100dvh;overflow:visible;display:flex;flex-direction:column}.sidebar{height:auto;flex-direction:row;justify-content:space-around;flex-wrap:wrap}.nav{width:auto;min-width:54px}.cover-wrap{height:240px;flex:none}.right{height:auto}.lyrics{min-height:230px}.page-view{min-height:65vh}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* ===== BLACK NEON LANDSCAPE FIX v2 ===== */
+@media (orientation:landscape) and (min-width:700px){
+  html,body{width:100%;height:100%;overflow:hidden}
+  .app{width:100%;height:100dvh;min-height:0;max-width:none;padding:clamp(8px,1.1vw,18px);gap:clamp(9px,1.15vw,18px);grid-template-columns:clamp(58px,6.2vw,88px) minmax(0,.88fr) minmax(0,1.12fr);overflow:hidden;align-items:stretch}
+  .sidebar{grid-column:1;grid-row:1;height:100%;position:relative;top:auto}
+  main{grid-column:2;grid-row:1;height:100%;min-width:0;min-height:0;overflow:hidden}
+  .right{grid-column:3;grid-row:1;display:flex!important;flex-direction:column;height:100%;min-width:0;min-height:0;gap:clamp(8px,1vh,13px);overflow:hidden}
+  .right .lyrics{display:flex;flex:1 1 auto;min-height:0;height:auto;padding:clamp(14px,1.6vw,26px);flex-direction:column;background:linear-gradient(145deg,rgba(24,8,20,.88),rgba(8,5,12,.78));border-color:rgba(255,67,148,.42);box-shadow:inset 0 0 35px rgba(255,40,126,.055),0 18px 55px #0009}
+  .lyrics .panel-title{font-size:clamp(13px,1.1vw,17px);margin-bottom:clamp(10px,1.5vh,20px)}
+  .lyrics-lines{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:clamp(8px,1.5vh,18px);font-size:clamp(17px,2vw,31px);line-height:1.28;letter-spacing:.01em;text-align:left;padding:4px 2px;mask-image:linear-gradient(to bottom,transparent 0%,#000 14%,#000 86%,transparent 100%)}
+  .lyrics-lines .lyric-line{cursor:pointer;white-space:normal;transition:color .35s ease,opacity .35s ease,transform .45s ease,text-shadow .35s ease;opacity:.52;color:#a98b9c}
+  .lyrics-lines .past-line{opacity:.24;transform:translateY(-2px);filter:blur(.2px)}
+  .lyrics-lines .future-line{opacity:.52}
+  .lyrics-lines .active-line{opacity:1;color:#fff4fa;font-weight:850;text-shadow:0 0 12px rgba(255,40,126,.9),0 0 30px rgba(255,40,126,.42);animation:lyricActiveIn .55s cubic-bezier(.2,.8,.2,1) both,lyricGlow 1.8s ease-in-out infinite alternate}
+  @keyframes lyricActiveIn{from{transform:translateY(12px);opacity:.2;filter:blur(4px)}to{transform:translateY(0);opacity:1;filter:blur(0)}}
+  .lyrics-note{flex:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,75,155,.16);font-size:clamp(10px,.85vw,12px);letter-spacing:.06em;color:#d49ab8}
+  .right .queue{flex:0 1 23%;min-height:82px;max-height:180px;display:flex;flex-direction:column;overflow:hidden;padding:10px 13px}
+  .right .queue-list{max-height:none;min-height:0;overflow:auto}
+  .right .volume{flex:0 0 auto;min-height:42px;padding:8px 13px}
+  .right>.panel:last-child{display:none!important}
+  #player{flex:1 1 auto;min-height:0;height:auto;overflow:hidden}
+  #player .cover-wrap{flex:1 1 30%;min-height:80px;max-height:31vh}
+  #player .trackline,#player .seekrow,#player .controls,#player .lower{flex:none}
+  #player .lower .stat{min-width:0}
+  .neon-banner,.topbar{flex:none}
+  .page-view{min-height:0}
+}
+@media (orientation:landscape) and (max-width:699px){
+  .app{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(0,1.05fr);gap:6px;padding:6px}
+  .sidebar{height:100%;flex-direction:column;flex-wrap:nowrap;padding:5px 3px}.nav{min-height:38px;font-size:8px}.nav .ico{font-size:16px}
+  .right .lyrics{padding:8px}.lyrics-lines{font-size:14px;gap:6px}
+  .right .queue{display:none}
+  #player{padding:8px!important;gap:5px!important}
+  #player .cover-wrap{max-height:23vh;min-height:55px}
+  .controls{gap:4px}.control{width:29px;height:29px;font-size:16px}.play{width:40px;height:40px}
+  .track-title{font-size:14px}
+}
+.lyric-placeholder{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;color:#fce8f2;padding:20px}
+.lyric-placeholder strong{font-size:clamp(18px,2vw,28px);text-shadow:0 0 18px #ff287e}
+.lyric-placeholder small{max-width:440px;color:var(--muted);font-size:clamp(11px,1vw,14px);line-height:1.55}
+.lyric-orbit{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:25px;border:1px solid #ff5ba1;background:radial-gradient(circle at 30% 20%,#ff4a96,#8d1248);box-shadow:0 0 25px #ff287e77;animation:orbitPulse 1.8s ease-in-out infinite}
+@keyframes orbitPulse{50%{transform:scale(1.09);box-shadow:0 0 42px #ff287eaa}}
+
+</style>
+</head>
+<body>
+<canvas id="neonStage"></canvas>
+<div id="particles"></div>
+<div class="app">
+ <aside class="sidebar">
+  <div class="logo">♫</div>
+  <button class="nav active" title="Главная" id="homeNav"><span class="ico">⌂</span>Главная</button>
+  <button class="nav" title="Библиотека" id="libraryNav"><span class="ico">♫</span>Библиотека</button>
+  <button class="nav" title="Избранное" id="favNav"><span class="ico">♡</span>Избранное</button>
+  <button class="nav" title="История" id="historyNav"><span class="ico">◷</span>История</button>
+  <button class="nav" title="Радио" id="radioNav"><span class="ico">▥</span>Радио</button>
+  <button class="nav nav-search" title="Поиск" id="searchNav"><span class="ico">⌕</span>Поиск</button>
+  <button class="nav nav-settings" title="Настройки" id="settingsNav"><span class="ico">⚙</span>Настройки</button>
+ </aside>
+ <main>
+  <div class="topbar">
+    <div class="brand">BLACK <span>NEON</span> / PLAYER</div>
+    <div class="top-actions">
+      <span id="clock">♫ YOUR NIGHT SOUND</span>
+      <button class="iconbtn" id="fxBtn" title="Неоновые эффекты">🦋</button>
+      <button class="iconbtn" id="themeBtn" title="Подсветка">✦</button>
+    </div>
+  </div>
+
+  <div class="neon-banner" aria-hidden="true">
+    <span class="banner-badge">NEON LIVE</span>
+    <div class="banner-marquee">
+      <span class="banner-track" id="bannerText">✦ BLACK NEON AUDIO ENGINE • ЖИВОЙ СПЕКТР • НЕОНОВЫЕ ВОЛНЫ И ЧАСТИЦЫ В ТАКТ МУЗЫКЕ ✦</span>
+    </div>
+  </div>
+
+  <section id="player" class="panel" style="padding:14px;display:flex;flex-direction:column;gap:14px">
+   <div class="cover-wrap" id="coverWrap">
+     <img class="cover" id="cover" alt="Обложка трека" src="">
+     <div class="cover-tag" id="coverTag">СЕЙЧАС ИГРАЕТ</div>
+     <div class="wave fallback" id="wave"></div>
+   </div>
+   <div class="trackline" id="trackline">
+     <div style="min-width:0">
+       <div class="track-title" id="trackTitle">Добавь свою музыку</div>
+       <div class="artist" id="trackArtist">BLACK NEON • локальная библиотека</div>
+     </div>
+     <div class="track-actions">
+       <button class="iconbtn" id="favoriteBtn" title="В избранное">♡</button>
+       <button class="iconbtn" id="infoBtn" title="Об исполнителе">ⓘ</button>
+     </div>
+   </div>
+   <div class="seekrow"><span id="currentTime">0:00</span><input class="seek" id="seek" type="range" min="0" max="1000" value="0"><span id="duration">0:00</span></div>
+   <div class="controls">
+     <button class="control" id="shuffleBtn" title="Перемешать">⤨</button>
+     <button class="control" id="prevBtn" title="Предыдущий">◀◀</button>
+     <button class="control play" id="playBtn" title="Воспроизвести">▶</button>
+     <button class="control" id="nextBtn" title="Следующий">▶▶</button>
+     <button class="control" id="repeatBtn" title="Повтор">↻</button>
+   </div>
+   <div class="lower">
+     <div class="stat"><div class="stat-head"><span>♫ В БИБЛИОТЕКЕ</span><span>TRACKS</span></div><strong id="trackCount">0 треков</strong><small>Твоя музыка в одном месте</small></div>
+     <div class="stat"><div class="stat-head"><span>✧ РЕЖИМ</span><span id="playState">READY</span></div><strong id="audioModeLabel">BLACK NEON</strong><small id="audioSubLabel">Динамическая подсветка</small></div>
+   </div>
+  </section>
+
+  <section class="add-area">
+    <div style="font-size:25px;color:var(--pink)">＋</div>
+    <strong>Добавить песни</strong>
+    <p>Выбери один или несколько аудиофайлов. Они останутся в очереди, пока открыта эта страница.</p>
+    <label class="add-btn" for="fileInput">＋ Выбрать аудиофайлы</label>
+    <input id="fileInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple>
+  </section>
+  <section class="page-view" id="pageView" aria-live="polite"></section>
+ </main>
+
+ <section class="right">
+  <div class="panel lyrics">
+    <div class="panel-title"><span>ТЕКСТ / ИНФОРМАЦИЯ</span><span class="live" id="liveBadge">BLACK NEON</span></div>
+    <div class="lyrics-lines" id="lyrics">
+      <div class="lyric-placeholder"><span class="lyric-orbit">♫</span><strong>Текст появится здесь</strong><small>Добавь песню в плеер — BLACK NEON попробует найти синхронизированные субтитры</small></div>
+    </div>
+    <div class="lyrics-note" id="lyricsNote">Добавь трек — автоматически найдём исполнителя, обложку и сведения.</div>
+  </div>
+
+  <div class="queue">
+    <div class="queue-head"><h3>Далее</h3><span id="queueCount">0 В ОЧЕРЕДИ</span></div>
+    <div class="queue-list" id="queueList"><div class="empty">Здесь появятся добавленные песни и их обложки.</div></div>
+  </div>
+
+  <div class="panel volume">
+    <span style="font-size:20px">🔊</span>
+    <input id="volume" type="range" min="0" max="1" step=".01" value=".8" aria-label="Громкость">
+    <span class="volume-label" id="volumeLabel">80%</span>
+  </div>
+
+  <div class="panel" style="padding:16px">
+    <div class="panel-title" style="margin:0 0 10px">ОБ ИСПОЛНИТЕЛЕ <span style="color:var(--pink)">✧</span></div>
+    <div class="artist-card">
+      <img class="artist-photo" id="artistPhoto" alt="Фото исполнителя">
+      <div class="artist-info" id="artistInfo">Информация об исполнителе появится автоматически после выбора композиции.</div>
+    </div>
+  </div>
+ </section>
+</div>
+<div class="toast" id="toast"></div>
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id), audio=$('audio');
+let tracks=[], index=-1, shuffle=false, repeat=false, favorites=new Set(), historyList=[], urls=[], searchToken=0;
+let fxEnabled=true;
+let lyricRows=[]; let lyricSource=''; let lyricRequestToken=0; let currentPage='home';
+
+const fallback='data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><defs><radialGradient id="g"><stop stop-color="#6b1741"/><stop offset="1" stop-color="#080509"/></radialGradient></defs><rect width="600" height="600" fill="url(#g)"/><circle cx="300" cy="260" r="130" fill="none" stroke="#ff287e" stroke-width="2" opacity=".6"/><path d="M260 190v180q-70 25-70-25t70-25m0-130 110-25v170q-70 25-70-25t70-25V165" fill="none" stroke="#ff78b6" stroke-width="18" stroke-linecap="round"/><text x="300" y="500" fill="#ffd7e8" font-size="32" text-anchor="middle" font-family="Arial">BLACK NEON</text></svg>`);
+$('cover').src=fallback;
+
+// Лёгкие фоновые CSS-частицы (умеренное количество для плавной работы на Android)
+const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
+const cssParticleCount = isMobile ? 14 : 24;
+for(let i=0;i<cssParticleCount;i++){
+  const p=document.createElement('i');
+  p.className='particle';
+  p.style.left=Math.random()*100+'%';
+  p.style.animationDuration=(8+Math.random()*12)+'s';
+  p.style.animationDelay=(-Math.random()*18)+'s';
+  p.style.opacity=.2+Math.random()*.55;
+  $('particles').append(p);
+}
+
+// Полоски эквалайзера
+const BAR_COUNT = 36;
+const waveBars = [];
+for(let i=0;i<BAR_COUNT;i++){
+  const b=document.createElement('i');
+  b.style.setProperty('--h',(14+Math.random()*28)+'px');
+  b.style.setProperty('--d',(-Math.random()*.8)+'s');
+  $('wave').append(b);
+  waveBars.push(b);
+}
+
+/* =========================================================
+   WEB AUDIO API — РЕАЛЬНЫЙ АНАЛИЗ ЧАСТОТ, БАСОВ И РИТМА
+   ========================================================= */
+let audioCtx=null, analyser=null, sourceNode=null, freqData=null, webAudioReady=false, webAudioFailed=false;
+const audioEnergy = { bass:0, mid:0, high:0, overall:0, beat:0, prevBass:0 };
+
+function initWebAudio(){
+  if(webAudioReady || webAudioFailed) return;
+  try{
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if(!Ctx){ webAudioFailed=true; return; }
+    audioCtx = new Ctx();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.78;
+    sourceNode = audioCtx.createMediaElementSource(audio);
+    sourceNode.connect(analyser);
+    analyser.connect(audioCtx.destination);
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    webAudioReady = true;
+    $('wave').classList.remove('fallback');
+    $('audioSubLabel').textContent = 'Web Audio • Живой спектр';
+  }catch(err){
+    webAudioFailed = true;
+    $('wave').classList.add('fallback');
+  }
+}
+
+function resumeAudioContext(){
+  if(audioCtx && audioCtx.state === 'suspended'){
+    audioCtx.resume().catch(()=>{});
+  }
+}
+
+function updateAudioAnalysis(dt){
+  const isPlaying = !audio.paused && !audio.ended;
+  let targetBass=0, targetMid=0, targetHigh=0;
+
+  if(isPlaying && webAudioReady && analyser && freqData){
+    analyser.getByteFrequencyData(freqData);
+    // Басы (нижние бины 0..7)
+    let bSum=0;
+    for(let i=0;i<8;i++) bSum += freqData[i];
+    targetBass = (bSum / (8 * 255));
+
+    // Средние частоты (бины 8..32)
+    let mSum=0;
+    for(let i=8;i<32;i++) mSum += freqData[i];
+    targetMid = (mSum / (24 * 255));
+
+    // Высокие частоты (бины 32..80)
+    let hSum=0;
+    for(let i=32;i<80;i++) hSum += freqData[i];
+    targetHigh = (hSum / (48 * 255));
+
+    // Обновление 36 полос живого эквалайзера
+    for(let i=0;i<BAR_COUNT;i++){
+      const binIndex = Math.min(freqData.length - 1, Math.floor(Math.pow(i / BAR_COUNT, 1.35) * 84));
+      const val = freqData[binIndex] / 255;
+      const scale = 0.18 + Math.pow(val, 1.15) * 1.35;
+      waveBars[i].style.transform = `scaleY(${scale.toFixed(3)})`;
+    }
+  } else if(isPlaying){
+    // Мягкая симуляция, если Web Audio ограничен окружением
+    const t = performance.now() * 0.004;
+    targetBass = 0.35 + 0.25 * Math.sin(t * 2.1);
+    targetMid = 0.3 + 0.2 * Math.cos(t * 1.7);
+    targetHigh = 0.25 + 0.2 * Math.sin(t * 3.3);
+  } else {
+    // При остановке музыки эквалайзер плавно успокаивается
+    if(webAudioReady){
+      for(let i=0;i<BAR_COUNT;i++){
+        waveBars[i].style.transform = 'scaleY(0.18)';
+      }
+    }
+  }
+
+  // Плавное сглаживание при атаке и затухании
+  const smooth = isPlaying ? Math.min(1, dt * 14) : Math.min(1, dt * 3.2);
+  audioEnergy.bass += (targetBass - audioEnergy.bass) * smooth;
+  audioEnergy.mid += (targetMid - audioEnergy.mid) * smooth;
+  audioEnergy.high += (targetHigh - audioEnergy.high) * smooth;
+  audioEnergy.overall = audioEnergy.bass * 0.55 + audioEnergy.mid * 0.3 + audioEnergy.high * 0.15;
+
+  // Детектор удара (бита) по резкому приросту баса
+  const bassDelta = audioEnergy.bass - audioEnergy.prevBass;
+  if(isPlaying && bassDelta > 0.075 && audioEnergy.bass > 0.42){
+    audioEnergy.beat = Math.min(1, audioEnergy.beat + bassDelta * 3.4);
+  } else {
+    audioEnergy.beat *= Math.pow(0.06, dt);
+  }
+  audioEnergy.prevBass = audioEnergy.bass;
+
+  // Передача параметров в CSS для фонового свечения и пульсации обложки
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--bass-energy', audioEnergy.bass.toFixed(3));
+  rootStyle.setProperty('--mid-energy', audioEnergy.mid.toFixed(3));
+  rootStyle.setProperty('--high-energy', audioEnergy.high.toFixed(3));
+  const coverScale = 1 + audioEnergy.bass * 0.032 + audioEnergy.beat * 0.018;
+  rootStyle.setProperty('--beat-scale', coverScale.toFixed(4));
+}
+
+/* =========================================================
+   CANVAS-СЦЕНА: НЕОНОВЫЕ БАБОЧКИ, ЗВЁЗДЫ, ЛЕПЕСТКИ РОЗ,
+   СВЕТЯЩИЕСЯ ЧАСТИЦЫ, ВСПЫШКИ И НЕОНОВЫЕ ВОЛНЫ
+   ========================================================= */
+const canvas = $('neonStage');
+const ctx = canvas.getContext('2d', { alpha: true });
+let W = 0, H = 0, DPR = 1;
+
+function resizeCanvas(){
+  DPR = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas, { passive: true });
+resizeCanvas();
+
+const palette = ['#ff287e', '#ff75b1', '#c084fc', '#a855f7', '#ff4d9b'];
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+// 1. Мерцающие звёзды
+const starCount = isMobile ? 38 : 68;
+const stars = Array.from({ length: starCount }, () => ({
+  x: Math.random() * W,
+  y: Math.random() * H,
+  r: rand(0.7, 2.1),
+  phase: rand(0, Math.PI * 2),
+  speed: rand(1.1, 3.2),
+  color: Math.random() > 0.35 ? '#ffd6ea' : '#d8b4fe'
+}));
+
+// 2. Светящиеся частицы, ускоряющиеся в такт музыке
+const glowCount = isMobile ? 22 : 42;
+const glowParticles = Array.from({ length: glowCount }, () => ({
+  x: Math.random() * W,
+  y: Math.random() * H,
+  vx: rand(-14, 14),
+  vy: rand(-26, -8),
+  r: rand(1.4, 3.4),
+  alpha: rand(0.25, 0.85),
+  phase: rand(0, Math.PI * 2),
+  color: pick(palette)
+}));
+
+// 3. Летающие неоновые бабочки (плавное появление/исчезновение и взмахи крыльев)
+const butterflyCount = isMobile ? 5 : 9;
+function createButterfly(initial=false){
+  const fromLeft = Math.random() > 0.5;
+  return {
+    x: initial ? rand(0, W) : (fromLeft ? -40 : W + 40),
+    y: rand(H * 0.12, H * 0.88),
+    vx: fromLeft ? rand(18, 36) : rand(-36, -18),
+    vy: rand(-12, 12),
+    size: rand(9, 15),
+    wingPhase: rand(0, Math.PI * 2),
+    wingSpeed: rand(6.5, 10.5),
+    wobble: rand(0, Math.PI * 2),
+    life: initial ? rand(0.2, 0.8) : 0,
+    maxLife: rand(14, 24),
+    age: initial ? rand(2, 10) : 0,
+    color: pick(['#ff287e', '#ff6eb4', '#c084fc', '#e879f9'])
+  };
+}
+const butterflies = Array.from({ length: butterflyCount }, () => createButterfly(true));
+
+// 4. Летающие лепестки роз
+const petalCount = isMobile ? 10 : 18;
+function createPetal(initial=false){
+  return {
+    x: rand(-30, W + 30),
+    y: initial ? rand(0, H) : rand(-60, -15),
+    vx: rand(-18, 22),
+    vy: rand(16, 34),
+    rot: rand(0, Math.PI * 2),
+    vRot: rand(-1.6, 1.6),
+    sway: rand(0, Math.PI * 2),
+    size: rand(6, 11),
+    age: initial ? rand(1, 8) : 0,
+    maxLife: rand(12, 20),
+    color: pick(['#ff287e', '#e11d68', '#ff5ca8', '#be185d'])
+  };
+}
+const petals = Array.from({ length: petalCount }, () => createPetal(true));
+
+// 5. Неоновые волны и световые вспышки на удары баса
+const neonWaves = [];
+const lightFlashes = [];
+let lastWaveTime = 0;
+
+function spawnBeatEffects(intensity){
+  const now = performance.now();
+  if(now - lastWaveTime < 220) return;
+  lastWaveTime = now;
+
+  // Центр волны около обложки или центра экрана
+  const coverEl = $('coverWrap');
+  let cx = W * 0.45, cy = H * 0.36;
+  if(coverEl){
+    const rect = coverEl.getBoundingClientRect();
+    if(rect.width > 0){
+      cx = rect.left + rect.width * 0.5;
+      cy = rect.top + rect.height * 0.5;
+    }
+  }
+
+  neonWaves.push({
+    x: cx,
+    y: cy,
+    r: 40,
+    maxR: Math.max(W, H) * (0.42 + intensity * 0.25),
+    alpha: 0.34 + intensity * 0.28,
+    speed: 190 + intensity * 170,
+    color: Math.random() > 0.35 ? '#ff287e' : '#a855f7'
+  });
+
+  if(neonWaves.length > 6) neonWaves.shift();
+
+  lightFlashes.push({
+    x: rand(W * 0.15, W * 0.85),
+    y: rand(H * 0.15, H * 0.75),
+    r: rand(90, 190),
+    alpha: 0.18 + intensity * 0.22,
+    decay: rand(0.9, 1.5),
+    color: Math.random() > 0.5 ? 'rgba(255,40,126,' : 'rgba(168,85,247,'
+  });
+  if(lightFlashes.length > 5) lightFlashes.shift();
+}
+
+function drawButterfly(b, energyBoost){
+  const fadeIn = Math.min(1, b.age / 1.8);
+  const fadeOut = Math.min(1, Math.max(0, (b.maxLife - b.age) / 2.2));
+  const alpha = fadeIn * fadeOut * (0.55 + energyBoost * 0.4);
+  if(alpha <= 0.01) return;
+
+  const flap = Math.sin(b.wingPhase);
+  const wingScaleX = 0.32 + Math.abs(flap) * 0.72;
+  const angle = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(angle);
+  ctx.globalAlpha = alpha;
+  ctx.shadowColor = b.color;
+  ctx.shadowBlur = 12 + energyBoost * 10;
+  ctx.strokeStyle = b.color;
+  ctx.fillStyle = b.color + '33';
+  ctx.lineWidth = 1.4;
+
+  // Левое и правое неоновые крылья
+  for(const dir of [-1, 1]){
+    ctx.save();
+    ctx.scale(dir * wingScaleX, 1);
+    ctx.beginPath();
+    ctx.moveTo(0, -2);
+    ctx.bezierCurveTo(b.size * 1.1, -b.size * 1.1, b.size * 1.35, b.size * 0.1, 0, b.size * 0.25);
+    ctx.bezierCurveTo(b.size * 1.0, b.size * 0.45, b.size * 0.75, b.size * 1.15, 0, b.size * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Тельце бабочки
+  ctx.beginPath();
+  ctx.moveTo(0, -b.size * 0.45);
+  ctx.lineTo(0, b.size * 0.65);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPetal(p, energyBoost){
+  const fadeIn = Math.min(1, p.age / 1.5);
+  const fadeOut = Math.min(1, Math.max(0, (p.maxLife - p.age) / 2.0));
+  const alpha = fadeIn * fadeOut * (0.48 + energyBoost * 0.35);
+  if(alpha <= 0.01) return;
+
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.rot);
+  ctx.globalAlpha = alpha;
+  ctx.shadowColor = '#ff287e';
+  ctx.shadowBlur = 8;
+
+  const grad = ctx.createRadialGradient(0, -p.size * 0.2, 1, 0, 0, p.size * 1.2);
+  grad.addColorStop(0, '#ff8ec0');
+  grad.addColorStop(0.6, p.color);
+  grad.addColorStop(1, 'rgba(120,14,58,0.2)');
+  ctx.fillStyle = grad;
+
+  ctx.beginPath();
+  ctx.moveTo(0, -p.size);
+  ctx.bezierCurveTo(p.size * 0.9, -p.size * 0.6, p.size * 0.85, p.size * 0.7, 0, p.size);
+  ctx.bezierCurveTo(-p.size * 0.85, p.size * 0.7, -p.size * 0.9, -p.size * 0.6, 0, -p.size);
+  ctx.fill();
+  ctx.restore();
+}
+
+let lastFrame = performance.now();
+let fxMasterAlpha = 1;
+
+function renderFrame(now){
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  updateAudioAnalysis(dt);
+
+  // Плавное включение/выключение визуальных эффектов
+  const targetMaster = fxEnabled ? 1 : 0;
+  fxMasterAlpha += (targetMaster - fxMasterAlpha) * Math.min(1, dt * 4);
+
+  ctx.clearRect(0, 0, W, H);
+  if(fxMasterAlpha > 0.01){
+    ctx.save();
+    ctx.globalAlpha = fxMasterAlpha;
+
+    const isPlaying = !audio.paused && !audio.ended;
+    const tempoFactor = isPlaying ? (1 + audioEnergy.overall * 1.65) : 0.45;
+
+    if(isPlaying && audioEnergy.beat > 0.28){
+      spawnBeatEffects(audioEnergy.beat);
+    }
+
+    // 1. Световые вспышки
+    for(let i = lightFlashes.length - 1; i >= 0; i--){
+      const f = lightFlashes[i];
+      f.alpha -= f.decay * dt * 0.35;
+      if(f.alpha <= 0.005){
+        lightFlashes.splice(i, 1);
+        continue;
+      }
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+      g.addColorStop(0, f.color + f.alpha.toFixed(3) + ')');
+      g.addColorStop(1, f.color + '0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Неоновые волны от ритма
+    for(let i = neonWaves.length - 1; i >= 0; i--){
+      const w = neonWaves[i];
+      w.r += w.speed * dt;
+      w.alpha *= Math.pow(0.22, dt);
+      if(w.r >= w.maxR || w.alpha <= 0.01){
+        neonWaves.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.strokeStyle = w.color;
+      ctx.globalAlpha = w.alpha * fxMasterAlpha;
+      ctx.lineWidth = 1.6;
+      ctx.shadowColor = w.color;
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Мерцающие звёзды
+    for(const s of stars){
+      s.phase += s.speed * dt * (1 + audioEnergy.high * 2.2);
+      const twinkle = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(s.phase));
+      ctx.save();
+      ctx.globalAlpha = twinkle * (0.45 + audioEnergy.high * 0.45) * fxMasterAlpha;
+      ctx.fillStyle = s.color;
+      ctx.shadowColor = '#ff75b1';
+      ctx.shadowBlur = 6 + audioEnergy.high * 8;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r * (1 + audioEnergy.high * 0.35), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 4. Светящиеся частицы в такт музыке
+    for(const p of glowParticles){
+      p.phase += dt * 2.5;
+      p.x += (p.vx + Math.sin(p.phase) * 14) * dt * tempoFactor;
+      p.y += p.vy * dt * tempoFactor;
+      if(p.y < -15){ p.y = H + 15; p.x = Math.random() * W; }
+      if(p.x < -15) p.x = W + 15;
+      if(p.x > W + 15) p.x = -15;
+
+      const rad = p.r * (1 + audioEnergy.bass * 0.85);
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.95, p.alpha * (0.55 + audioEnergy.overall * 0.8)) * fxMasterAlpha;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 10 + audioEnergy.bass * 12;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 5. Летающие лепестки роз
+    for(let i = 0; i < petals.length; i++){
+      const pt = petals[i];
+      pt.age += dt;
+      pt.sway += dt * (1.8 + audioEnergy.mid * 2);
+      pt.x += (pt.vx + Math.sin(pt.sway) * 24) * dt * (0.65 + audioEnergy.overall * 0.9);
+      pt.y += pt.vy * dt * (0.6 + audioEnergy.overall * 0.85);
+      pt.rot += pt.vRot * dt * (0.7 + audioEnergy.mid);
+
+      if(pt.y > H + 40 || pt.age >= pt.maxLife){
+        petals[i] = createPetal(false);
+      } else {
+        drawPetal(pt, audioEnergy.overall);
+      }
+    }
+
+    // 6. Летающие неоновые бабочки
+    for(let i = 0; i < butterflies.length; i++){
+      const b = butterflies[i];
+      b.age += dt;
+      b.wobble += dt * 2.2;
+      b.wingPhase += b.wingSpeed * dt * (0.75 + audioEnergy.overall * 1.15);
+      b.x += b.vx * dt * (0.6 + audioEnergy.overall * 0.95);
+      b.y += (b.vy + Math.sin(b.wobble) * 22) * dt * (0.6 + audioEnergy.mid * 0.85);
+
+      if(b.age >= b.maxLife || b.x < -80 || b.x > W + 80 || b.y < -80 || b.y > H + 80){
+        butterflies[i] = createButterfly(false);
+      } else {
+        drawButterfly(b, audioEnergy.overall);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  requestAnimationFrame(renderFrame);
+}
+requestAnimationFrame(renderFrame);
+
+/* =========================================================
+   ОСНОВНАЯ ЛОГИКА ПЛЕЕРА, ОЧЕРЕДИ И АВТОПОИСКА ИСПОЛНИТЕЛЯ
+   ========================================================= */
+function toast(msg){
+  $('toast').textContent=msg;
+  $('toast').classList.add('show');
+  setTimeout(()=>$('toast').classList.remove('show'),2500);
+}
+function fmt(t){
+  if(!isFinite(t))return'0:00';
+  return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+}
+function parseName(name){
+  return name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim();
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function triggerTrackSwitchAnimation(){
+  const cw = $('coverWrap');
+  const tl = $('trackline');
+  cw.classList.add('switching');
+  tl.classList.add('switching');
+  setTimeout(()=>{
+    cw.classList.remove('switching');
+    tl.classList.remove('switching');
+  }, 320);
+}
+
+function render(){
+  $('trackCount').textContent=tracks.length+' '+(tracks.length===1?'трек':tracks.length<5?'трека':'треков');
+  $('queueCount').textContent=tracks.length+' В ОЧЕРЕДИ';
+  const list=$('queueList');
+  list.innerHTML='';
+  if(!tracks.length){
+    list.innerHTML='<div class="empty">Здесь появятся добавленные песни и их обложки.</div>';
+    return;
+  }
+  tracks.forEach((t,i)=>{
+    const row=document.createElement('div');
+    row.className='queue-item'+(i===index?' active':'');
+    row.innerHTML=`<span class="q-num">${i+1}</span><img class="q-cover" src="${t.cover||fallback}" alt=""><div class="q-meta"><div class="q-title"></div><div class="q-artist"></div></div><span class="q-play">${i===index && !audio.paused?'♫':'▶'}</span>`;
+    row.querySelector('.q-title').textContent=t.title;
+    row.querySelector('.q-artist').textContent=t.artist||'Неизвестный исполнитель';
+    row.addEventListener('click',()=>loadTrack(i,true));
+    list.append(row);
+  });
+}
+
+function updatePlay(){
+  const playing=!audio.paused;
+  $('playBtn').textContent=playing?'Ⅱ':'▶';
+  $('playState').textContent=playing?'PLAYING':'PAUSED';
+  $('player').classList.toggle('playing',playing);
+  render();
+}
+
+function loadTrack(i,autoplay=false){
+  if(i<0||i>=tracks.length)return;
+  triggerTrackSwitchAnimation();
+  index=i;
+  const t=tracks[i];
+  historyList=historyList.filter(id=>id!==t.id); historyList.unshift(t.id);
+
+  audio.src=t.url;
+  $('trackTitle').textContent=t.title;
+  $('trackArtist').textContent=t.artist||'Локальный трек';
+  $('cover').src=t.cover||fallback;
+  $('bannerText').textContent=`✦ СЕЙЧАС ИГРАЕТ: ${t.title.toUpperCase()}${t.artist ? ' — ' + t.artist.toUpperCase() : ''} • BLACK NEON LIVE ✦`;
+  $('lyrics').innerHTML='<div class="active-line">'+escapeHtml(t.title)+'</div><div>'+escapeHtml(t.artist||'Поиск сведений об исполнителе…')+'</div><div>BLACK NEON • NOW PLAYING</div>';
+  $('lyricsNote').textContent='Автоматический поиск обложки и сведений об исполнителе';
+
+  // Сброс фото и карточки исполнителя перед поиском
+  const photoEl=$('artistPhoto');
+  photoEl.classList.remove('visible');
+  photoEl.removeAttribute('src');
+  $('artistInfo').textContent='Ищем информацию об исполнителе…';
+  $('favoriteBtn').textContent=favorites.has(t.id)?'♥':'♡';
+  render();
+
+  lookupTrack(t);
+  lookupLyrics(t);
+
+  if(autoplay){
+    initWebAudio();
+    resumeAudioContext();
+    audio.play().then(updatePlay).catch(()=>toast('Нажми Play, чтобы начать воспроизведение'));
+  } else {
+    updatePlay();
+  }
+}
+
+async function lookupTrack(t){
+  const token=++searchToken;
+  const photoEl=$('artistPhoto');
+
+  // Если данные уже были найдены ранее для этого трека — сразу показываем без повторного запроса
+  if(t.cachedBio){
+    if(index>=0 && tracks[index]===t){
+      $('trackArtist').textContent=t.artist||'Локальный трек';
+      $('cover').src=t.cover||fallback;
+      $('artistInfo').textContent=t.cachedBio;
+      if(t.artistPhoto){
+        photoEl.src=t.artistPhoto;
+        photoEl.classList.add('visible');
+      }
+      if(t.wikiUrl){
+        const a=document.createElement('a');
+        a.href=t.wikiUrl;
+        a.target='_blank';
+        a.rel='noopener';
+        a.textContent=' Подробнее';
+        $('artistInfo').append(a);
+      }
+    }
+    return;
+  }
+
+  try{
+    const term=encodeURIComponent((t.artist?t.artist+' ':'')+t.title);
+    const r=await fetch('https://itunes.apple.com/search?term='+term+'&entity=song&limit=5');
+    if(!r.ok) throw Error('catalog');
+    const data=await r.json();
+    if(token!==searchToken) return;
+
+    const found=data.results?.find(x=>!t.artist||x.artistName.toLowerCase().includes(t.artist.toLowerCase()))||data.results?.[0];
+    if(!found){
+      t.cachedBio = t.artist
+        ? `Исполнитель: ${t.artist}. Дополнительная справка не найдена.`
+        : 'Дополнительная информация о композиции не найдена.';
+      if(index>=0 && tracks[index]===t){
+        $('artistInfo').textContent=t.cachedBio;
+        $('lyrics').innerHTML='<div class="active-line">'+escapeHtml(t.title)+'</div><div>'+escapeHtml(t.artist||'Локальный трек')+'</div><div>BLACK NEON • NOW PLAYING</div>';
+      }
+      return;
+    }
+
+    t.artist=found.artistName||t.artist;
+    t.cover=found.artworkUrl100?.replace('100x100bb','600x600bb')||t.cover;
+    t.album=found.collectionName||'';
+
+    if(index>=0 && tracks[index]===t){
+      $('trackArtist').textContent=t.artist;
+      $('cover').src=t.cover||fallback;
+      $('lyrics').innerHTML='<div class="active-line">'+escapeHtml(t.title)+'</div><div>'+escapeHtml(t.artist)+'</div><div>'+(t.album?escapeHtml(t.album):'BLACK NEON • NOW PLAYING')+'</div>';
+      $('artistInfo').textContent='Исполнитель: '+t.artist+(t.album?' • Альбом: '+t.album:'');
+    }
+    render();
+
+    // Поиск фото исполнителя и краткой биографии в Wikipedia (RU -> EN резерв)
+    let wikiData = null;
+    for(const lang of ['ru', 'en']){
+      try{
+        const wikiRes = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/`+encodeURIComponent(t.artist.replace(/ /g,'_')));
+        if(wikiRes.ok){
+          const json = await wikiRes.json();
+          if(json && json.type !== 'disambiguation' && json.extract){
+            wikiData = json;
+            break;
+          }
+        }
+      }catch{}
+    }
+
+    if(token!==searchToken) return;
+
+    if(wikiData){
+      t.cachedBio = wikiData.extract;
+      t.artistPhoto = wikiData.thumbnail?.source || '';
+      t.wikiUrl = wikiData.content_urls?.desktop?.page || '';
+    } else {
+      t.cachedBio = 'Исполнитель: '+t.artist+(t.album?' • Альбом: '+t.album:'')+'.';
+    }
+
+    if(index>=0 && tracks[index]===t){
+      $('artistInfo').textContent=t.cachedBio;
+      if(t.artistPhoto){
+        photoEl.src=t.artistPhoto;
+        photoEl.classList.add('visible');
+      }
+      if(t.wikiUrl){
+        const a=document.createElement('a');
+        a.href=t.wikiUrl;
+        a.target='_blank';
+        a.rel='noopener';
+        a.textContent=' Подробнее';
+        $('artistInfo').append(a);
+      }
+    }
+  }catch{
+    t.cachedBio = t.artist
+      ? `Исполнитель: ${t.artist}. Сведения доступны при подключении к сети.`
+      : 'Сведения об исполнителе появятся при наличии подключения к сети.';
+    if(index>=0 && tracks[index]===t){
+      $('artistInfo').textContent=t.cachedBio;
+      $('lyrics').innerHTML='<div class="active-line">'+escapeHtml(t.title)+'</div><div>'+escapeHtml(t.artist||'Локальный трек')+'</div><div>BLACK NEON • NOW PLAYING</div>';
+    }
+  }
+}
+
+
+// Синхронизированные строки: LRCLIB отдаёт таймкоды; обычный текст не маскируем под точную синхронизацию.
+function parseLrc(raw){
+  const out=[]; const re=/\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)/g;
+  for(const line of String(raw||'').split(/\r?\n/)){
+    let m; re.lastIndex=0;
+    while((m=re.exec(line))!==null){const frac=(m[3]||'0').padEnd(3,'0').slice(0,3);out.push({time:Number(m[1])*60+Number(m[2])+Number(frac)/1000,text:m[4].trim()});}
+  }
+  return out.filter(x=>x.text).sort((a,b)=>a.time-b.time);
+}
+let activeLyricIndex=-1;
+function renderLyricsAt(time=audio.currentTime){
+  const box=$('lyrics'); if(!lyricRows.length)return;
+  let active=0;
+  for(let i=0;i<lyricRows.length;i++){if(lyricRows[i].time<=time)active=i;else break;}
+  if(active===activeLyricIndex && box.children.length)return;
+  activeLyricIndex=active;
+  const start=Math.max(0,active-2), end=Math.min(lyricRows.length,active+4);
+  box.innerHTML='';
+  for(let i=start;i<end;i++){
+    const d=document.createElement('div');
+    d.className='lyric-line'+(i===active?' active-line':'')+(i<active?' past-line':'')+(i>active?' future-line':'');
+    d.textContent=lyricRows[i].text;
+    d.title='Перейти к этой строке';
+    d.addEventListener('click',()=>{audio.currentTime=lyricRows[i].time;});
+    box.append(d);
+  }
+  const note=$('lyricsNote');
+  if(note)note.textContent='✦ СИНХРОНИЗИРОВАНО • '+(lyricSource||'LRCLIB')+' • нажми на строку для перехода';
+}
+async function lookupLyrics(track){
+  const token=++lyricRequestToken; lyricRows=[]; lyricSource=''; activeLyricIndex=-1;
+  $('lyrics').innerHTML='<div class="lyric-placeholder"><span class="lyric-orbit">♫</span><strong>Ищем текст песни</strong><small>Проверяем название, исполнителя и доступные таймкоды</small></div>';
+  $('lyricsNote').textContent='BLACK NEON • LIVE LYRICS';
+  try{
+    const url='https://lrclib.net/api/search?track_name='+encodeURIComponent(track.title)+'&artist_name='+encodeURIComponent(track.artist||'');
+    const res=await fetch(url,{headers:{'Accept':'application/json'}}); if(!res.ok)throw Error('lyrics unavailable');
+    const results=await res.json(); if(token!==lyricRequestToken)return;
+    const norm=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    const exact=(results||[]).find(x=>x.syncedLyrics && norm(x.trackName)===norm(track.title) && (!track.artist||norm(x.artistName)===norm(track.artist)));
+    const candidate=exact||(results||[]).find(x=>x.syncedLyrics);
+    if(candidate){lyricRows=parseLrc(candidate.syncedLyrics);lyricSource='LRCLIB';track.lyrics=lyricRows;track.lyricsSource='LRCLIB';if(lyricRows.length){renderLyricsAt(audio.currentTime);return;}}
+    const plain=(results||[]).find(x=>x.plainLyrics);
+    if(plain){$('lyrics').innerHTML='';plain.plainLyrics.split(/\r?\n/).filter(Boolean).slice(0,5).forEach((line,i)=>{const d=document.createElement('div');d.className=i===0?'active-line':'';d.textContent=line;$('lyrics').append(d)});$('lyricsNote').textContent='Найден обычный текст без таймингов. Точная синхронизация недоступна.';return;}
+    $('lyrics').innerHTML='<div class="lyric-placeholder"><span class="lyric-orbit">✧</span><strong>Текст пока не найден</strong><small>Для этого трека нет доступной версии с таймкодами. Проверь название и исполнителя.</small></div>';
+    $('lyricsNote').textContent='Таймкоды отображаются только при наличии синхронизированного текста';
+  }catch(e){if(token!==lyricRequestToken)return;$('lyrics').innerHTML='<div class="active-line">Не удалось загрузить текст</div><div>Проверь подключение к интернету</div>';$('lyricsNote').textContent='Музыка продолжает воспроизводиться локально';}
+}
+function pageTrackCard(t,i){return `<div class="page-track" data-track-index="${i}"><img src="${escapeHtml(t.cover||fallback)}" alt=""><div class="meta"><b>${escapeHtml(t.title)}</b><small>${escapeHtml(t.artist||'Локальный трек')}</small></div><span style="color:var(--pink)">▶</span></div>`;}
+function renderPage(name){
+ currentPage=name; document.body.classList.toggle('page-mode',name!=='home');
+ document.querySelectorAll('.nav').forEach(n=>n.classList.remove('active'));
+ const ids={home:'homeNav',library:'libraryNav',favorites:'favNav',history:'historyNav',radio:'radioNav',search:'searchNav',settings:'settingsNav'};
+ if(ids[name])$(ids[name]).classList.add('active');
+ const view=$('pageView'); if(name==='home'){view.classList.remove('active');return;} view.classList.add('active');
+ const titles={library:'Библиотека',favorites:'Избранное',history:'История прослушивания',radio:'Радио / Неон-микс',search:'Поиск музыки',settings:'Настройки'};
+ let content=`<h1>${titles[name]}</h1><div class="page-sub">BLACK NEON • отдельная страница</div>`;
+ if(['library','favorites','history'].includes(name)){
+   let idsList=tracks.map((t,i)=>i);
+   if(name==='favorites')idsList=idsList.filter(i=>favorites.has(tracks[i].id));
+   if(name==='history')idsList=historyList.map(id=>tracks.findIndex(t=>t.id===id)).filter(i=>i>=0);
+   content+=`<div class="page-toolbar"><span class="page-sub">${idsList.length} трек(ов)</span>${name==='library'?'<label class="page-action" for="fileInput">＋ Добавить музыку</label>':''}</div><div class="page-list">${idsList.length?idsList.map(i=>pageTrackCard(tracks[i],i)).join(''):'<div class="page-empty">Здесь пока пусто. Добавь музыку на странице библиотеки.</div>'}</div>`;
+ } else if(name==='search'){
+   content+=`<div class="page-toolbar"><input class="page-search" id="librarySearch" placeholder="Название песни или исполнитель…"><button class="page-action" id="searchClear">Очистить</button></div><div class="page-list" id="searchResults">${tracks.length?tracks.map((t,i)=>pageTrackCard(t,i)).join(''):'<div class="page-empty">Сначала добавь аудиофайлы в библиотеку.</div>'}</div>`;
+ } else if(name==='radio'){
+   content+=`<div class="page-empty">Радио-микс формируется из твоей локальной библиотеки.</div><button class="page-action" id="startMix">▶ Запустить случайный микс</button><div class="page-list">${tracks.map((t,i)=>pageTrackCard(t,i)).join('')}</div>`;
+ } else if(name==='settings'){
+   content+=`<div class="page-empty">Настройки внешнего вида и воспроизведения</div><div class="page-toolbar"><button class="page-action" id="toggleFx">Переключить эффекты</button><button class="page-action" id="toggleGlow">Изменить неоновую подсветку</button></div><p class="page-sub">Анимации используют Web Audio API при доступности. При отключении эффектов воспроизведение не прерывается.</p><p class="page-sub">Ориентация: альбомная. Для лучшего отображения поверни устройство горизонтально.</p>`;
+ }
+ view.innerHTML=content;
+ view.querySelectorAll('[data-track-index]').forEach(el=>el.addEventListener('click',()=>{loadTrack(Number(el.dataset.trackIndex),true);renderPage('home');}));
+ if(name==='search'){$('librarySearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();$('searchResults').innerHTML=tracks.map((t,i)=>({t,i})).filter(x=>(x.t.title+' '+x.t.artist).toLowerCase().includes(q)).map(x=>pageTrackCard(x.t,x.i)).join('')||'<div class="page-empty">Ничего не найдено</div>';bindPageTracks();});$('searchClear')?.addEventListener('click',()=>{$('librarySearch').value='';$('librarySearch').dispatchEvent(new Event('input'));});}
+ if(name==='radio')$('startMix')?.addEventListener('click',()=>{if(!tracks.length){toast('Сначала добавь песни');return;}shuffle=true;next();renderPage('home');toast('Запущен неон-микс');});
+ if(name==='settings'){$('toggleFx')?.addEventListener('click',()=>$('fxBtn').click());$('toggleGlow')?.addEventListener('click',()=>$('themeBtn').click());}
+}
+function bindPageTracks(){document.querySelectorAll('#searchResults [data-track-index]').forEach(el=>el.addEventListener('click',()=>{loadTrack(Number(el.dataset.trackIndex),true);renderPage('home');}));}
+
+$('fileInput').addEventListener('change',e=>{
+  const files=[...e.target.files].filter(f=>f.type.startsWith('audio/')||/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(f.name));
+  if(!files.length){toast('Не найдено аудиофайлов');return}
+  files.forEach(file=>{
+    const name=parseName(file.name);
+    const parts=name.split(' - ');
+    const artist=parts.length>1?parts[0].trim():'';
+    const title=parts.length>1?parts.slice(1).join(' - ').trim():name;
+    const url=URL.createObjectURL(file);
+    urls.push(url);
+    tracks.push({id:Math.random().toString(36).slice(2),file,url,title,artist,cover:null});
+  });
+  render();
+  toast('Добавлено: '+files.length+' '+(files.length===1?'песня':'песен'));
+  if(index===-1)loadTrack(0,false);
+  if(currentPage!=='home')renderPage(currentPage);
+  e.target.value='';
+});
+
+$('playBtn').onclick=()=>{
+  if(index===-1){
+    if(tracks.length)loadTrack(0,true);
+    else toast('Сначала добавь песни');
+    return;
+  }
+  initWebAudio();
+  resumeAudioContext();
+  if(audio.paused){
+    audio.play().then(updatePlay).catch(()=>toast('Не удалось воспроизвести файл'));
+  } else {
+    audio.pause();
+    updatePlay();
+  }
+};
+
+$('nextBtn').onclick=next;
+$('prevBtn').onclick=()=>{
+  if(!tracks.length)return;
+  if(audio.currentTime>3){audio.currentTime=0;return}
+  loadTrack((index-1+tracks.length)%tracks.length,true);
+};
+function next(){
+  if(!tracks.length)return;
+  const n=shuffle?Math.floor(Math.random()*tracks.length):(index+1)%tracks.length;
+  loadTrack(n,true);
+}
+
+$('shuffleBtn').onclick=()=>{
+  shuffle=!shuffle;
+  $('shuffleBtn').style.color=shuffle?'var(--pink)':'';
+  toast(shuffle?'Перемешивание включено':'Обычный порядок');
+};
+$('repeatBtn').onclick=()=>{
+  repeat=!repeat;
+  audio.loop=repeat;
+  $('repeatBtn').style.color=repeat?'var(--pink)':'';
+  toast(repeat?'Повтор трека включён':'Повтор выключен');
+};
+$('favoriteBtn').onclick=()=>{
+  if(index<0)return;
+  const id=tracks[index].id;
+  if(favorites.has(id))favorites.delete(id);
+  else favorites.add(id);
+  $('favoriteBtn').textContent=favorites.has(id)?'♥':'♡';
+  toast(favorites.has(id)?'Добавлено в избранное':'Удалено из избранного');
+};
+$('infoBtn').onclick=()=>{
+  $('artistInfo').scrollIntoView({behavior:'smooth',block:'center'});
+  $('artistInfo').style.color='#fff';
+};
+
+$('volume').oninput=e=>{
+  audio.volume=+e.target.value;
+  $('volumeLabel').textContent=Math.round(audio.volume*100)+'%';
+};
+audio.volume=.8;
+
+audio.addEventListener('timeupdate',()=>{
+  if(audio.duration){
+    $('seek').value=audio.currentTime/audio.duration*1000;
+    $('currentTime').textContent=fmt(audio.currentTime);
+    $('duration').textContent=fmt(audio.duration);
+  }
+  if(lyricRows.length)renderLyricsAt(audio.currentTime);
+});
+$('seek').oninput=e=>{
+  if(audio.duration)audio.currentTime=(+e.target.value/1000)*audio.duration;
+};
+audio.addEventListener('play',updatePlay);
+audio.addEventListener('pause',updatePlay);
+audio.addEventListener('ended',()=>{if(!repeat)next()});
+audio.addEventListener('loadedmetadata',()=>{$('duration').textContent=fmt(audio.duration)});
+
+$('fxBtn').onclick=()=>{
+  fxEnabled=!fxEnabled;
+  $('fxBtn').classList.toggle('fx-off',!fxEnabled);
+  $('particles').style.opacity=fxEnabled?'1':'0';
+  toast(fxEnabled?'Неоновые эффекты включены':'Неоновые эффекты приглушены');
+};
+
+$('themeBtn').onclick=()=>{
+  document.body.classList.toggle('boost');
+  document.body.style.setProperty('--pink',document.body.classList.contains('boost')?'#ff5baf':'#ff287e');
+  toast('Неоновая подсветка изменена');
+};
+
+// Независимые страницы приложения — без наложения вкладок друг на друга
+$('homeNav').onclick=()=>renderPage('home');
+$('libraryNav').onclick=()=>renderPage('library');
+$('favNav').onclick=()=>renderPage('favorites');
+$('historyNav').onclick=()=>renderPage('history');
+$('radioNav').onclick=()=>renderPage('radio');
+$('searchNav').onclick=()=>renderPage('search');
+$('settingsNav').onclick=()=>renderPage('settings');
+})();
+</script>
+</body>
+</html>
