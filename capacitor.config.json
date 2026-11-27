@@ -1,0 +1,11 @@
+{
+  "appId": "com.blackneon.player",
+  "appName": "BLACK NEON",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
