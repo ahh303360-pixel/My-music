@@ -35,15 +35,19 @@ jobs:
           grep -q 'android.permission.INTERNET' $MANIFEST || \
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $MANIFEST
 
-      - name: Build debug APK
+      - name: Generate Keystore
+        run: |
+          keytool -genkey -v -keystore my-release-key.keystore -alias blackneon -keyalg RSA -keysize 2048 -validity 10000 -storepass blackneon123 -keypass blackneon123 -dname "CN=BlackNeon, OU=Dev, O=BlackNeon, L=City, S=State, C=RU"
+
+      - name: Build Release APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease -Pandroid.injected.signing.store.file=$(pwd)/../my-release-key.keystore -Pandroid.injected.signing.store.password=blackneon123 -Pandroid.injected.signing.key.alias=blackneon -Pandroid.injected.signing.key.password=blackneon123 --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: black-neon-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: android/app/build/outputs/apk/release/*.apk
           retention-days: 30
